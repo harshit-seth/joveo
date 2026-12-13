@@ -7,8 +7,7 @@ from pathlib import Path
 import requests
 from langchain_core.tools import tool
 
-RAPIDAPI_HOST = "jsearch.p.rapidapi.com"
-SEARCH_URL = f"https://{RAPIDAPI_HOST}/search-v2"
+SEARCH_URL = "https://api.openwebninja.com/jsearch/search-v2"
 CACHE_DIR = Path(".cache/jsearch")
 CACHE_TTL_SECONDS = 24 * 60 * 60
 COUNTRY_CURRENCY = {
@@ -19,10 +18,10 @@ COUNTRY_CURRENCY = {
 }
 
 
-def require_rapidapi_key() -> str:
-    key = os.getenv("RAPIDAPI_KEY", "").strip()
+def require_jsearch_api_key() -> str:
+    key = os.getenv("OPENWEBNINJA_API_KEY", "").strip()
     if not key:
-        raise RuntimeError("RAPIDAPI_KEY is missing. Add it to your local .env file.")
+        raise RuntimeError("OPENWEBNINJA_API_KEY is missing. Add it to your local .env file.")
     return key
 
 
@@ -36,7 +35,7 @@ def search_jobs(
     max_days_old: int = 30,
 ) -> list[dict]:
     """Search JSearch job postings. location is a city/state, or empty for the whole country."""
-    api_key = require_rapidapi_key()
+    api_key = require_jsearch_api_key()
 
     if work_mode not in {"any", "remote", "onsite"}:
         raise ValueError("work_mode must be any, remote, or onsite.")
@@ -113,8 +112,7 @@ def _get(params: dict, api_key: str) -> dict:
         return cached
 
     headers = {
-        "X-RapidAPI-Key": api_key,
-        "X-RapidAPI-Host": RAPIDAPI_HOST,
+        "x-api-key": api_key,
     }
     error = "unknown error"
     for attempt in range(3):

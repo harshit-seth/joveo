@@ -7,7 +7,7 @@ from agent import tools
 
 
 def test_search_jobs_maps_documented_search_v2_results(monkeypatch, tmp_path):
-    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    monkeypatch.setenv("OPENWEBNINJA_API_KEY", "test-key")
     monkeypatch.setattr(tools, "CACHE_DIR", tmp_path)
     request = {}
 
@@ -46,9 +46,8 @@ def test_search_jobs_maps_documented_search_v2_results(monkeypatch, tmp_path):
         "max_days_old": 7,
     })
 
-    assert request["url"] == "https://jsearch.p.rapidapi.com/search-v2"
-    assert request["headers"]["X-RapidAPI-Key"] == "test-key"
-    assert request["headers"]["X-RapidAPI-Host"] == "jsearch.p.rapidapi.com"
+    assert request["url"] == "https://api.openwebninja.com/jsearch/search-v2"
+    assert request["headers"]["x-api-key"] == "test-key"
     assert request["params"] == {
         "query": "Senior Data Analyst jobs in Bangalore",
         "num_pages": 1,
@@ -75,7 +74,7 @@ def test_search_jobs_maps_documented_search_v2_results(monkeypatch, tmp_path):
 
 
 def test_search_jobs_caches_raw_response(monkeypatch, tmp_path):
-    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    monkeypatch.setenv("OPENWEBNINJA_API_KEY", "test-key")
     monkeypatch.setattr(tools, "CACHE_DIR", tmp_path)
     calls = []
 
@@ -90,10 +89,10 @@ def test_search_jobs_caches_raw_response(monkeypatch, tmp_path):
     assert len(list(tmp_path.glob("*.json"))) == 1
 
 
-def test_search_jobs_requires_rapidapi_key(monkeypatch):
-    monkeypatch.delenv("RAPIDAPI_KEY", raising=False)
+def test_search_jobs_requires_openwebninja_api_key(monkeypatch):
+    monkeypatch.delenv("OPENWEBNINJA_API_KEY", raising=False)
 
-    with pytest.raises(RuntimeError, match="RAPIDAPI_KEY"):
+    with pytest.raises(RuntimeError, match="OPENWEBNINJA_API_KEY"):
         tools.search_jobs.invoke({
             "title": "Engineer",
             "location": "Austin",
@@ -125,7 +124,7 @@ def test_jsearch_retries_rate_limit_and_timeout(monkeypatch, tmp_path):
 
 
 def test_search_jobs_rejects_malformed_response(monkeypatch, tmp_path):
-    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    monkeypatch.setenv("OPENWEBNINJA_API_KEY", "test-key")
     monkeypatch.setattr(tools, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(
         tools.requests, "get",
@@ -137,7 +136,7 @@ def test_search_jobs_rejects_malformed_response(monkeypatch, tmp_path):
 
 
 def test_onsite_search_drops_remote_and_unknown_jobs(monkeypatch, tmp_path):
-    monkeypatch.setenv("RAPIDAPI_KEY", "test-key")
+    monkeypatch.setenv("OPENWEBNINJA_API_KEY", "test-key")
     monkeypatch.setattr(tools, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(
         tools.requests, "get",

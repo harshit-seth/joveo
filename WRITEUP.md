@@ -25,7 +25,7 @@ that limitation rather than silently changing the request.
 
 ## Failure modes and limitations
 
-Missing RapidAPI credentials fail before the CLI starts a model run. HTTP
+Missing OpenWeb Ninja credentials fail before the CLI starts a model run. HTTP
 timeouts and rate limits receive bounded retries; API errors are recorded in the
 brief. Malformed structured model output is retried and then raised. Empty or
 small search results are reported with low confidence, and analysis is capped at

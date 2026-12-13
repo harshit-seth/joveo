@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from langgraph.types import Command
 
 from agent.graph import build_graph
-from agent.tools import require_rapidapi_key
+from agent.tools import require_jsearch_api_key
 from main import to_markdown
 
 
@@ -20,7 +20,7 @@ def main():
     st.set_page_config(page_title="Talent Market Scout")
     st.title("Talent Market Scout")
     try:
-        require_rapidapi_key()
+        require_jsearch_api_key()
     except RuntimeError as exc:
         st.error(str(exc))
         st.stop()

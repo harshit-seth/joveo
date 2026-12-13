@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from langgraph.types import Command
 
 from agent.graph import build_graph
-from agent.tools import require_rapidapi_key
+from agent.tools import require_jsearch_api_key
 
 
 def to_markdown(b):
@@ -28,7 +28,7 @@ def to_markdown(b):
 
 def main():
     load_dotenv()
-    require_rapidapi_key()
+    require_jsearch_api_key()
     request = " ".join(sys.argv[1:]) or input("Hiring request: ")
     graph = build_graph()
     config = {"configurable": {"thread_id": str(uuid.uuid4())}}
