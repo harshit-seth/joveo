@@ -15,6 +15,15 @@ def get_graph():
     return build_graph()
 
 
+def run(payload, config):
+    try:
+        st.session_state.result = get_graph().invoke(payload, config)
+    except Exception as exc:
+        st.error(f"Run failed ({type(exc).__name__}). Check your API keys and MODEL, then try again.")
+        st.stop()
+    st.rerun()
+
+
 def main():
     load_dotenv()
     st.set_page_config(page_title="Talent Market Scout")
@@ -40,8 +49,7 @@ def main():
             if not request.strip():
                 st.error("Enter a role and location.")
             else:
-                st.session_state.result = get_graph().invoke({"request": request.strip()}, config)
-                st.rerun()
+                run({"request": request.strip()}, config)
         return
 
     if "__interrupt__" in result:
@@ -53,8 +61,7 @@ def main():
             answers = st.text_area("Your answers")
             submitted = st.form_submit_button("Continue")
         if submitted:
-            st.session_state.result = get_graph().invoke(Command(resume=answers), config)
-            st.rerun()
+            run(Command(resume=answers), config)
         return
 
     brief = result["brief"]
