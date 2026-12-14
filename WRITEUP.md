@@ -1,44 +1,41 @@
 # Talent Market Scout
 
-## Architecture
+Talent Market Scout turns a hiring request into a brief from JSearch job postings.
+The LangGraph flow checks clarity, pauses for answers when needed, plans a search,
+fetches postings, tags descriptions, computes market statistics in Python, and
+writes a short narrative.
 
-The agent uses a typed LangGraph `StateGraph` to move from request clarity, through
-optional clarification, search planning, retrieval, analysis, and brief writing.
-The graph uses a checkpointer so an interrupted run can resume with
-`Command(resume=...)` without repeating the clarity check. JSearch is exposed to
-the planning model as a LangChain `@tool`; requests use one result page at a time
-and successful responses are cached locally during development.
+## Search and analysis
 
-Job descriptions are sent to parallel analysis workers with LangGraph `Send`.
-Each batch has bounded description text. Pydantic models validate the search plan,
-skill tags, and narrative. The LLM does not calculate market statistics: Python
-deduplicates postings, counts jobs and employers, computes the salary median,
-middle 50%, and pay-disclosure share, and annualizes supported pay periods.
+`SearchPlan.target_postings` defaults to 30. After each fetch, the graph uses
+merged relevance tags to decide whether it has enough relevant jobs; total fetched
+jobs do not satisfy the target. If the target is missed, the search broadens at
+most twice. Job listings are deduplicated and there is no 200-posting cap.
 
-## Human in the loop
+LangGraph `Send` analyzes untagged postings in parallel batches of 20, with each
+description limited to 4,000 characters. Successfully tagged IDs are retained
+across fetch rounds so repeated listings are not analyzed twice. Python computes
+counts, employers, pay disclosure, salary statistics, and annualization. The LLM
+classifies relevance and skills and writes qualitative narrative.
 
-If role or location is unclear, the graph pauses and asks targeted questions.
-The user's answer is stored in graph state and used to create the search plan.
-Optional seniority, remote/on-site preference, and currency are carried into
-search and reporting. When a preference cannot be applied, the run notes disclose
-that limitation rather than silently changing the request.
+## Human review and limits
 
-## Failure modes and limitations
+When role or location is unclear, the graph asks up to three questions and resumes
+through a checkpointer without repeating the clarity check. Search uses one result
+page per request, at most four title searches per round, and two broaden retries.
+This permits up to 12 page requests and unbounded analysis size, so large result
+sets can use more API quota, tokens, and time. Successful API responses are cached
+locally for 24 hours.
 
-Missing OpenWeb Ninja credentials fail before the CLI starts a model run. HTTP
-timeouts and rate limits receive bounded retries; API errors are recorded in the
-brief. Malformed structured model output is retried and then raised. Empty or
-small search results are reported with low confidence, and analysis is capped at
-200 postings. Salary analysis uses only structured pay fields from job listings,
-never the estimated-salary endpoint. Unknown periods/currencies and mismatched
-requested currencies are omitted; no currency conversion is performed. Hourly,
-weekly, and monthly figures use fixed annualization assumptions. On-site results
-without an explicit location mode are excluded. Hiring outlook is a demand-only
-heuristic and does not measure candidate supply.
+The existing live briefs found 11 relevant postings among 12 fetched for Software
+Engineer in Austin, and 12 relevant among 20 fetched for Data Analyst in
+Bangalore. Neither brief had usable salary data; both reported skills and asked
+no clarification questions. These are small, demand-only snapshots, not evidence
+of candidate supply. Salary calculations use employer-provided numeric fields
+only, omit unsupported or mismatched currencies, and do not convert currencies.
+Hourly, weekly, and monthly figures use fixed annualization assumptions. On-site
+search excludes listings whose work arrangement is unknown.
 
-## Next
-
-After configuring valid API keys, capture a sanitized live JSearch response as a
-test fixture and retain the two requested real sample runs. Then record a short
-demo and publish only after checking that no credentials or assessment documents
-are included.
+Offline tests mock API and model calls. Live runs require both Google and OpenWeb
+Ninja credentials; model/API failures and unsuccessful analysis batches are
+reported in the final run notes.
