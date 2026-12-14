@@ -1,23 +1,23 @@
 {
-  "summary": "Hiring demand for analytics talent in Bangalore remains consistent across tech and enterprise sectors. Organizations continue to prioritize core reporting proficiencies alongside programming capabilities to drive business insights. The steady flow of requisitions reflects an ongoing need for professionals who can bridge raw data extraction and visual storytelling.",
+  "summary": "The Bangalore job market for Data Analysts demonstrates steady demand, driven by the need for core reporting and business intelligence capabilities. Employers frequently seek professionals proficient in foundational data manipulation and visualization tools to support daily decision-making processes.",
   "insights": [
     {
-      "finding": "12 relevant postings dated 2026-11-19 to 2026-12-12. Top employers: Euromonitor International (1), Teamware solutions pvt ltd (1), IFOCUS SYSTEC (INDIA) PVT. LTD. (1), Symphoni HR (1), Jobaaj.com (1)",
-      "confidence": "Medium",
-      "postings": 12
+      "finding": "7 relevant postings dated 2026-12-07 to 2026-12-11. Top employers: Euromonitor International (1), Teamware solutions pvt ltd (1), IFOCUS SYSTEC (INDIA) PVT. LTD. (1), Symphoni HR (1), Jobaaj.com (1)",
+      "confidence": "Low",
+      "postings": 7
     },
     {
-      "finding": "Salary: Not available: no comparable salary figures. Pay disclosed in 0 of 12 postings (0%); usable annual figures: 0",
+      "finding": "Salary: Not available: no comparable salary figures. Pay disclosed in 0 of 7 postings (0%); usable annual figures: 0",
       "confidence": "Low",
       "postings": 0
     },
     {
-      "finding": "Most requested skills: sql (8), power bi (6), tableau (5), python (5), excel (4), dashboards (4), data visualization (4), communication (3), pivot tables (2), r (2)",
-      "confidence": "Medium",
-      "postings": 12
+      "finding": "Most requested skills: sql (5), power bi (4), excel (3), tableau (2), formulas (2), vba (2), pivot tables (2), python (2), communication skills (2), analytical and numerical skills (1)",
+      "confidence": "Low",
+      "postings": 7
     }
   ],
-  "suggested_title": "Business Intelligence Analyst",
+  "suggested_title": "Data Analyst",
   "salary_band": "Not available: no comparable salary figures",
   "salary_currency": null,
   "salary_median": null,
@@ -26,18 +26,19 @@
   "top_skills": [
     "sql",
     "power bi",
+    "excel",
     "tableau",
-    "python",
-    "excel"
+    "formulas"
   ],
   "outlook": "Competitive",
-  "outlook_reason": "Demand remains steady across companies seeking established reporting and data analysis skillsets.",
+  "outlook_reason": "Demand remains present for professionals skilled in core reporting and data visualization tools.",
   "questions_asked": [],
   "run_notes": [
     "Questions: none",
     "Answers: n/a",
-    "Postings fetched: 20, relevant: 12, broadened 2 time(s)",
-    "Assumptions: [\"Bangalore maps to Bengaluru/Bangalore, India ('in')\", \"Work mode defaults to 'any' as it was unspecified\"]",
+    "Postings fetched: 10, relevant: 7, broadened 2 time(s)",
+    "Target relevant postings: 30",
+    "Assumptions: ['Defaulted target_postings to 30', 'Defaulted work_mode to any', 'Defaulted max_days_old to 30']",
     "Seniority: not specified; work mode: any",
     "Salary statistics include employer-posted numeric salary fields only; estimated-salary endpoints are not used",
     "Hourly salaries are annualized at 2,080 hours; monthly at 12 months; weekly at 52 weeks",

@@ -27,14 +27,22 @@ This permits up to 12 page requests and unbounded analysis size, so large result
 sets can use more API quota, tokens, and time. Successful API responses are cached
 locally for 24 hours.
 
-The existing live briefs found 11 relevant postings among 12 fetched for Software
-Engineer in Austin, and 12 relevant among 20 fetched for Data Analyst in
-Bangalore. Neither brief had usable salary data; both reported skills and asked
-no clarification questions. These are small, demand-only snapshots, not evidence
+The refreshed live Bangalore run returned 7 relevant postings among 10 fetched:
+SQL, Power BI, Excel, Tableau, and formulas led the skill list; it asked no
+clarification questions. The Texas run returned 10 relevant postings among 10
+fetched after asking the user for engineering type and city; the answer was
+"Software Engineer, Austin". Java, Python, React, Go, and C++ led its skill list.
+Neither run had usable salary data, and neither reached the 30-posting target
+after two broaden retries. These are small, demand-only snapshots, not evidence
 of candidate supply. Salary calculations use employer-provided numeric fields
 only, omit unsupported or mismatched currencies, and do not convert currencies.
 Hourly, weekly, and monthly figures use fixed annualization assumptions. On-site
 search excludes listings whose work arrangement is unknown.
+
+The configured `gemini-3.8-flash` model returned HTTP 429 after its free-tier
+daily request limit (20) was exhausted, with a reported retry delay of about 22
+hours. Both refreshed runs succeeded using `gemini-3.5-flash-lite` as a
+per-process model override; `.env` was not changed.
 
 Offline tests mock API and model calls. Live runs require both Google and OpenWeb
 Ninja credentials; model/API failures and unsuccessful analysis batches are

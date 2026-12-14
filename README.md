@@ -54,6 +54,12 @@ After setting both keys, create the requested samples with:
 - Each page consumes a request credit. A fetch round makes at most four title searches; the initial
   round plus two broaden retries can therefore make up to 12 page requests. Larger result sets use
   more analysis calls and tokens. Cache entries expire after 24 hours.
+- Gemini free-tier quotas apply per model. The live run hit the `gemini-3.8-flash` daily limit
+  (20 requests/day) and succeeded with `gemini-3.5-flash-lite` for the requested runs. To override
+  the model for one PowerShell run without editing `.env`:
+
+      $env:MODEL = "google_genai:gemini-3.5-flash-lite"
+      python main.py "Data Analyst, Bangalore"
 - Job postings show demand, not talent supply; hiring outlook is a heuristic.
 - Live sample runs require valid API keys; offline tests use mocked responses and do not generate
   or verify live market data.
