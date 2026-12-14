@@ -165,7 +165,7 @@ def test_fetch_tool_call_only_overrides_title(monkeypatch):
     }]
 
 
-def test_fetch_caps_postings_at_200(monkeypatch):
+def test_fetch_keeps_postings_beyond_200(monkeypatch):
     llm = SimpleNamespace(bind_tools=lambda tools: SimpleNamespace(
         invoke=lambda prompt: SimpleNamespace(tool_calls=[])))
     jobs = [{
@@ -179,8 +179,34 @@ def test_fetch_caps_postings_at_200(monkeypatch):
 
     result = nodes.fetch({"plan": plan, "retries": 0, "postings": [], "errors": []})
 
-    assert len(result["postings"]) == 200
-    assert any("capped at 200" in error for error in result["errors"])
+    assert len(result["postings"]) == 225
+    assert result["errors"] == []
+
+
+def test_search_plan_target_defaults_to_30_and_controls_relevant_threshold():
+    plan = schemas.SearchPlan(titles=["Engineer"], location="Austin", country="us")
+    assert plan.target_postings == 30
+
+    state = {
+        "plan": schemas.SearchPlan(
+            titles=["Engineer"], location="Austin", country="us", target_postings=3
+        ).model_dump(),
+        "postings": [{}] * 20,
+        "analysis_tags": {
+            "0": {"id": "0", "relevant": True, "skills": []},
+            "1": {"id": "1", "relevant": True, "skills": []},
+            "2": {"id": "2", "relevant": True, "skills": []},
+            "3": {"id": "3", "relevant": False, "skills": []},
+        },
+        "retries": 0,
+    }
+
+    assert nodes.enough({**state, "analysis_tags": {
+        **state["analysis_tags"],
+        "2": {"id": "2", "relevant": False, "skills": []},
+    }}) == "broaden"
+    assert nodes.enough(state) == "analyse"
+    assert nodes.enough({**state, "retries": nodes.MAX_RETRIES}) == "analyse"
 
 
 def test_send_batches_cap_description_text():
@@ -241,11 +267,14 @@ def test_vague_answer_is_forwarded_to_search_planner(monkeypatch):
 
 def test_parallel_tag_batches_join_before_analysis(monkeypatch):
     batch_calls = []
+    tagged_ids = []
     jobs = [{
         "id": str(i), "title": "Engineer", "company": f"Company {i}", "location": "Austin",
         "description": "Python and SQL",
-    } for i in range(nodes.BATCH + 1)]
-    plan = schemas.SearchPlan(titles=["Engineer"], location="Austin", country="us")
+    } for i in range(225)]
+    plan = schemas.SearchPlan(
+        titles=["Engineer"], location="Austin", country="us", target_postings=len(jobs)
+    )
     narrative = schemas.Narrative(summary="Market summary", suggested_title="Engineer",
                                   outlook="Competitive", outlook_reason="Many postings")
 
@@ -258,6 +287,7 @@ def test_parallel_tag_batches_join_before_analysis(monkeypatch):
             import json
             batch_calls.append(1)
             rows = json.loads(prompt.split("Jobs: ", 1)[1])
+            tagged_ids.extend(row["id"] for row in rows)
             return schemas.BatchTags(jobs=[
                 schemas.JobTags(id=row["id"], relevant=True, skills=["Python"]) for row in rows
             ])
@@ -274,6 +304,58 @@ def test_parallel_tag_batches_join_before_analysis(monkeypatch):
         {"configurable": {"thread_id": "parallel-batches"}},
     )
 
-    assert len(batch_calls) == 2
+    assert len(batch_calls) == 12
+    assert len(tagged_ids) == len(set(tagged_ids)) == len(jobs)
+    assert len(result["postings"]) == len(jobs)
+    assert result["stats"]["relevant"] == len(jobs)
     assert result["brief"]["top_skills"] == ["python"]
     assert result["brief"]["insights"][0]["postings"] == len(jobs)
+
+
+def test_broadening_tags_only_new_postings(monkeypatch):
+    jobs = [{
+        "id": str(i), "title": "Engineer", "company": f"Company {i}", "location": "Austin",
+        "description": "Python",
+    } for i in range(3)]
+    search_calls = []
+    tagged_ids = []
+    plan = schemas.SearchPlan(
+        titles=["Engineer"], location="Austin", country="us", target_postings=3
+    )
+    narrative = schemas.Narrative(summary="Market summary", suggested_title="Engineer",
+                                  outlook="Competitive", outlook_reason="Many postings")
+
+    def fake_ask(schema, prompt):
+        if schema is schemas.Clarity:
+            return schemas.Clarity(is_clear=True)
+        if schema is schemas.SearchPlan:
+            return plan
+        if schema is schemas.BatchTags:
+            import json
+            rows = json.loads(prompt.split("Jobs: ", 1)[1])
+            tagged_ids.extend(row["id"] for row in rows)
+            return schemas.BatchTags(jobs=[
+                schemas.JobTags(id=row["id"], relevant=True, skills=["Python"]) for row in rows
+            ])
+        return narrative
+
+    llm = SimpleNamespace(bind_tools=lambda tools: SimpleNamespace(
+        invoke=lambda prompt: SimpleNamespace(tool_calls=[])))
+
+    def search(args):
+        search_calls.append(args)
+        return jobs[:2] if len(search_calls) == 1 else jobs
+
+    monkeypatch.setattr(nodes, "ask", fake_ask)
+    monkeypatch.setattr(nodes, "get_llm", lambda: llm)
+    monkeypatch.setattr(nodes, "search_jobs", SimpleNamespace(invoke=search))
+
+    result = build_graph().invoke(
+        {"request": "Engineer, Austin"},
+        {"configurable": {"thread_id": "new-postings-only"}},
+    )
+
+    assert len(search_calls) == 2
+    assert len(tagged_ids) == len(set(tagged_ids)) == 3
+    assert result["retries"] == 1
+    assert result["stats"]["relevant"] == 3
