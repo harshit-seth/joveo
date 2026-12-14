@@ -1,3 +1,4 @@
+import operator
 from typing import Annotated, Literal, TypedDict
 from pydantic import BaseModel, Field
 
@@ -15,6 +16,7 @@ class ScoutState(TypedDict, total=False):
     retries: int            # broadened searches so far (max 2)
     errors: list[str]       # API problems, reported in run notes
     analysis_tags: Annotated[dict[str, dict], merge_analysis_tags]
+    failed_batches: Annotated[int, operator.add]
     stats: dict             # numbers computed in Python
     brief: dict             # final Brief
 

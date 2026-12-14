@@ -13,7 +13,7 @@ def test_pause_resume_and_retry_limit(monkeypatch):
     fake = {
         schemas.Clarity: schemas.Clarity(is_clear=False, questions=["Which kind?"]),
         schemas.SearchPlan: schemas.SearchPlan(titles=["Engineer"], location="Austin", country="us"),
-        schemas.BatchTags: schemas.BatchTags(jobs=[schemas.JobTags(id="1", relevant=True, skills=["Postgres"])]),
+        schemas.BatchTags: schemas.BatchTags(jobs=[schemas.JobTags(id="0", relevant=True, skills=["Postgres"])]),
         schemas.Narrative: schemas.Narrative(summary="s", suggested_title="t",
                                              outlook="Competitive", outlook_reason="r"),
     }
@@ -42,6 +42,8 @@ def test_annual_salary_converts_periods_and_skips_predicted_values():
     assert nodes.annual_salary(hourly) == 104000
     assert nodes.annual_salary(monthly) == 60000
     assert nodes.annual_salary(predicted) is None
+    assert nodes.annual_salary({"salary_min": float("nan"), "salary_max": 50000,
+                                "salary_period": "year"}) is None
 
 
 def test_empty_search_writes_zero_posting_brief(monkeypatch):
@@ -72,7 +74,7 @@ def test_currency_mismatch_never_mixes_or_converts_pay():
     state = {
         "postings": [job],
         "plan": {"titles": ["Engineer"], "country": "us", "currency": "GBP"},
-        "analysis_tags": {"1": {"id": "1", "relevant": True, "skills": []}},
+        "analysis_tags": {"0": {"id": "0", "relevant": True, "skills": []}},
     }
 
     stats = nodes.analyse(state)["stats"]
@@ -88,7 +90,7 @@ def test_missing_salary_is_not_counted_as_disclosed_pay():
     state = {
         "postings": [job],
         "plan": {"titles": ["Engineer"], "country": "us", "currency": ""},
-        "analysis_tags": {"1": {"id": "1", "relevant": True, "skills": []}},
+        "analysis_tags": {"0": {"id": "0", "relevant": True, "skills": []}},
     }
 
     stats = nodes.analyse(state)["stats"]
@@ -96,6 +98,71 @@ def test_missing_salary_is_not_counted_as_disclosed_pay():
     assert stats["disclosed"] == 0
     assert stats["disclosure_rate"] == 0
     assert stats["quartiles"] == []
+
+
+def test_fetch_preserves_plan_search_controls_and_catches_planning_failure(monkeypatch):
+    plan = {
+        "titles": ["Engineer"], "location": "Austin", "country": "us",
+        "seniority": "Senior", "work_mode": "onsite", "max_days_old": 7,
+    }
+    captured = []
+
+    class FailingLLM:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, prompt):
+            raise RuntimeError("planner unavailable")
+
+    monkeypatch.setattr(nodes, "get_llm", lambda: FailingLLM())
+    monkeypatch.setattr(nodes, "search_jobs", SimpleNamespace(
+        invoke=lambda args: captured.append(args) or []
+    ))
+
+    result = nodes.fetch({"plan": plan, "retries": 0, "postings": [], "errors": []})
+
+    assert result["postings"] == []
+    assert "planner unavailable" in result["errors"][0]
+
+
+def test_fetch_tool_call_only_overrides_title(monkeypatch):
+    plan = {
+        "titles": ["Engineer"], "location": "Austin", "country": "us",
+        "seniority": "Senior", "work_mode": "onsite", "max_days_old": 7,
+    }
+    captured = []
+
+    class PlanningLLM:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, prompt):
+            return SimpleNamespace(tool_calls=[{
+                "args": {
+                    "title": "Software Engineer",
+                    "location": "Seattle",
+                    "country": "gb",
+                    "seniority": "",
+                    "work_mode": "remote",
+                    "max_days_old": 30,
+                }
+            }])
+
+    monkeypatch.setattr(nodes, "get_llm", lambda: PlanningLLM())
+    monkeypatch.setattr(nodes, "search_jobs", SimpleNamespace(
+        invoke=lambda args: captured.append(args) or []
+    ))
+
+    nodes.fetch({"plan": plan, "retries": 0, "postings": [], "errors": []})
+
+    assert captured == [{
+        "title": "Software Engineer",
+        "location": "Austin",
+        "country": "us",
+        "seniority": "Senior",
+        "work_mode": "onsite",
+        "max_days_old": 7,
+    }]
 
 
 def test_fetch_caps_postings_at_200(monkeypatch):

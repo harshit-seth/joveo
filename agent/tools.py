@@ -106,10 +106,16 @@ def _get(params: dict, api_key: str) -> dict:
     cache_key = hashlib.sha256(json.dumps(params, sort_keys=True).encode("utf-8")).hexdigest()
     cache_path = CACHE_DIR / f"{cache_key}.json"
     if cache_path.exists() and time.time() - cache_path.stat().st_mtime < CACHE_TTL_SECONDS:
-        cached = json.loads(cache_path.read_text(encoding="utf-8"))
-        if not isinstance(cached, dict):
-            raise RuntimeError("Cached JSearch response is malformed.")
-        return cached
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if not isinstance(cached, dict):
+                raise ValueError("Cached JSearch response is not an object.")
+            return cached
+        except (OSError, json.JSONDecodeError, ValueError):
+            try:
+                cache_path.unlink()
+            except OSError:
+                pass
 
     headers = {
         "x-api-key": api_key,

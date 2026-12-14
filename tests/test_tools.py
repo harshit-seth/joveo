@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import hashlib
+import json
 import pytest
 import requests
 
@@ -87,6 +89,29 @@ def test_search_jobs_caches_raw_response(monkeypatch, tmp_path):
     assert tools._get({"query": "engineer", "num_pages": 1}, "test-key") == {"data": {"jobs": []}}
     assert len(calls) == 1
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+def test_malformed_cache_is_removed_and_response_is_refetched(monkeypatch, tmp_path):
+    monkeypatch.setattr(tools, "CACHE_DIR", tmp_path)
+    params = {"query": "engineer", "num_pages": 1}
+    cache_key = hashlib.sha256(
+        json.dumps(params, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    cache_path = tmp_path / f"{cache_key}.json"
+    cache_path.write_text("{broken", encoding="utf-8")
+    calls = []
+
+    monkeypatch.setattr(
+        tools.requests,
+        "get",
+        lambda *args, **kwargs: calls.append(1) or SimpleNamespace(
+            status_code=200,
+            json=lambda: {"data": {"jobs": []}},
+        ),
+    )
+
+    assert tools._get(params, "test-key") == {"data": {"jobs": []}}
+    assert len(calls) == 1
 
 
 def test_search_jobs_requires_openwebninja_api_key(monkeypatch):
