@@ -10,7 +10,7 @@ from langgraph.types import Send, interrupt
 from .schemas import BatchTags, Brief, Clarity, Insight, JobTags, Narrative, ScoutState, SearchPlan
 from .tools import COUNTRY_CURRENCY, search_jobs
 
-TARGET, MAX_RETRIES, MAX_POSTINGS = 30, 2, 200
+MAX_RETRIES = 2
 BATCH, MAX_DESCRIPTION_CHARS = 20, 4000
 ALIASES = {"postgres": "postgresql", "js": "javascript", "reactjs": "react", "react.js": "react",
            "nodejs": "node.js", "ms excel": "excel", "microsoft excel": "excel",
@@ -54,8 +54,9 @@ def clarify(state: ScoutState):
 
 def make_plan(state: ScoutState):
     p = ask(SearchPlan, "Plan a job search. Extract role, location, seniority, work arrangement "
-            "(remote, onsite, or any), and requested salary currency when supplied. Do not invent "
-            "preferences. If an answer is vague, pick the most likely meaning and list it in assumptions.\n"
+            "(remote, onsite, or any), requested salary currency, and target relevant posting count "
+            "when supplied. Default target_postings to 30. Do not invent preferences. If an answer is "
+            "vague, pick the most likely meaning and list it in assumptions.\n"
             f"Request: {state['request']}\n"
             f"Questions: {state.get('questions')}\nAnswers: {state.get('answers', '')}")
     return {"plan": p.model_dump()}
@@ -92,15 +93,10 @@ def fetch(state: ScoutState):
             if isinstance(tool_args, dict) and isinstance(tool_args.get("title"), str):
                 args["title"] = tool_args["title"].strip() or args["title"]
             for job in search_jobs.invoke(args):
-                if len(seen) >= MAX_POSTINGS:
-                    break
                 seen.setdefault(_key(job), job)
-            if len(seen) >= MAX_POSTINGS:
-                errors.append(f"Postings capped at {MAX_POSTINGS} to bound analysis.")
-                break
         except Exception as exc:
             errors.append(str(exc))
-    return {"postings": list(seen.values())[:MAX_POSTINGS], "errors": errors}
+    return {"postings": list(seen.values()), "errors": errors}
 
 
 def _key(job):
@@ -108,34 +104,41 @@ def _key(job):
 
 
 def enough(state: ScoutState) -> str:
-    done = len(state["postings"]) >= TARGET or state["retries"] >= MAX_RETRIES
-    return "start_batches" if done else "broaden"
+    target = state["plan"].get("target_postings", 30)
+    relevant = sum(
+        1 for tag in state.get("analysis_tags", {}).values() if tag.get("relevant")
+    )
+    done = relevant >= target or state["retries"] >= MAX_RETRIES
+    return "analyse" if done else "broaden"
 
 
 def broaden(state: ScoutState):
     return {"retries": state["retries"] + 1}
 
 
-def start_batches(state: ScoutState):
-    return {}
-
-
 def dispatch_batches(state: ScoutState):
     jobs = state.get("postings", [])
-    if not jobs:
-        return "analyse"
-    sends = []
-    for start in range(0, len(jobs), BATCH):
-        batch = [{
-            "id": str(index),  # short ids: the model can echo them back reliably
+    tagged_ids = state.get("tagged_ids", set())
+    pending = []
+    for index, job in enumerate(jobs):
+        if str(index) in tagged_ids:
+            continue
+        pending.append({
+            "id": str(index),
             "title": job["title"],
             "text": (job["description"] or "")[:MAX_DESCRIPTION_CHARS],
-        } for index, job in enumerate(jobs[start:start + BATCH], start)]
+        })
+    if not pending:
+        return "check_target"
+    sends = []
+    for start in range(0, len(pending), BATCH):
+        batch = pending[start:start + BATCH]
         sends.append(Send("tag_batch", {"batch": batch, "titles": state["plan"]["titles"]}))
     return sends
 
 
 def tag_batch(state: dict):
+    tagged_ids = {row["id"] for row in state["batch"]}
     try:
         out = ask(
             BatchTags,
@@ -144,8 +147,15 @@ def tag_batch(state: dict):
             f"Role wanted: {state['titles']}\nJobs: {json.dumps(state['batch'])}",
         )
     except Exception:
-        return {"failed_batches": 1}  # one bad batch must not crash the run
-    return {"analysis_tags": {tag.id: tag.model_dump() for tag in out.jobs}}
+        return {"tagged_ids": tagged_ids, "failed_batches": 1}
+    return {
+        "analysis_tags": {tag.id: tag.model_dump() for tag in out.jobs},
+        "tagged_ids": tagged_ids,
+    }
+
+
+def check_target(state: ScoutState):
+    return {}
 
 
 def analyse(state: ScoutState):
@@ -218,6 +228,7 @@ def confidence(n: int) -> str:
 
 def write_brief(state: ScoutState):
     s, plan = state["stats"], state["plan"]
+    target = plan.get("target_postings", 30)
     n, disclosed, paid = s["relevant"], s["disclosed"], s["salaried"]
     cur = s["salary_currency"]
     band = (
@@ -240,7 +251,7 @@ def write_brief(state: ScoutState):
         listed = ", ".join(f"{k} ({v})" for k, v in s["skills"])
         insights.append(Insight(finding=f"Most requested skills: {listed}",
                                 confidence=confidence(n), postings=n))
-        activity = "high" if n >= 30 else "moderate" if n >= 10 else "limited"
+        activity = "high" if n >= target else "moderate" if n >= target / 3 else "limited"
         try:
             story = ask(
                 Narrative,
@@ -265,6 +276,7 @@ def write_brief(state: ScoutState):
                           outlook_reason="No data; treat as unverified")
     notes = [f"Questions: {state.get('questions') or 'none'}", f"Answers: {state.get('answers', 'n/a')}",
              f"Postings fetched: {len(state['postings'])}, relevant: {n}, broadened {state['retries']} time(s)",
+             f"Target relevant postings: {target}",
              f"Assumptions: {plan['assumptions']}",
              f"Seniority: {plan['seniority'] or 'not specified'}; work mode: {plan['work_mode']}",
              "Salary statistics include employer-posted numeric salary fields only; estimated-salary endpoints are not used",
@@ -278,8 +290,8 @@ def write_brief(state: ScoutState):
                          f"from {local_currency or 'the local currency'}.")
         else:
             notes.append("Salary currency could not be determined for this market.")
-    if n < TARGET:
-        notes.append("Fewer relevant postings than the target of 30")
+    if n < target:
+        notes.append(f"Fewer relevant postings than the target of {target}")
     if state.get("failed_batches"):
         notes.append(f"{state['failed_batches']} analysis batch(es) failed and were left out")
     notes += state["errors"]

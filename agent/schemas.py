@@ -16,6 +16,7 @@ class ScoutState(TypedDict, total=False):
     retries: int            # broadened searches so far (max 2)
     errors: list[str]       # API problems, reported in run notes
     analysis_tags: Annotated[dict[str, dict], merge_analysis_tags]
+    tagged_ids: Annotated[set[str], operator.or_]
     failed_batches: Annotated[int, operator.add]
     stats: dict             # numbers computed in Python
     brief: dict             # final Brief
@@ -30,6 +31,7 @@ class SearchPlan(BaseModel):
     titles: list[str] = Field(description="1-3 job title variants")
     location: str = Field(description="City or state. Empty for a whole country")
     country: str = Field(description="ISO 3166-1 alpha-2 country code, lowercase, e.g. in, us, gb")
+    target_postings: int = Field(default=30, ge=1, description="Target number of relevant postings")
     seniority: str = Field(default="", description="Requested seniority, or empty if unspecified")
     work_mode: Literal["any", "remote", "onsite"] = Field(
         default="any", description="Requested work arrangement"
